@@ -54,3 +54,7 @@ Without a key you can still chalk, dye and save cut cards. To work on the fittin
 ## Credits
 
 The sample dress and sample model are AI-generated images; the model is not a real person. Fonts: Schibsted Grotesk and Gaegu (SIL Open Font License).
+
+## License
+
+[MIT](LICENSE)
