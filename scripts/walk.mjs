@@ -1,12 +1,13 @@
-// Walks the demo path in a real browser and saves a picture of each step. Usage: node scripts/walk.mjs <out dir>
+// Walks the demo path in a real browser and saves a picture of each step. Usage: [SITE=https://...] node scripts/walk.mjs <out dir>
 import { chromium } from "playwright-core";
 const out = process.argv[2] ?? "walk";
+const site = process.env.SITE ?? "http://localhost:3000";
 const b = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome" });
 const problems = [];
 const page = await b.newPage({ viewport: { width: 1440, height: 860 }, acceptDownloads: true });
 page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
 page.on("pageerror", (e) => problems.push(String(e)));
-await page.goto("http://localhost:3000");
+await page.goto(site);
 const cv = page.locator(".table canvas");
 await cv.waitFor({ timeout: 8000 });
 await page.screenshot({ path: `${out}/1-open.png` });
@@ -28,12 +29,12 @@ await page.screenshot({ path: `${out}/3-dye.png` });
 await page.getByRole("button", { name: "See it on me" }).click();
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${out}/4-wait.png` });
-await page.locator(".mirror .over").waitFor({ timeout: 90000 });
+await page.locator(".mirror .over").waitFor({ timeout: 170000 });
 await page.screenshot({ path: `${out}/5-mirror.png` });
 const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save the cut card" }).click()]);
 await d.saveAs(`${out}/6-card.png`);
 const m = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
-await m.goto("http://localhost:3000"); await m.locator(".table canvas").waitFor(); await m.waitForTimeout(400);
+await m.goto(site); await m.locator(".table canvas").waitFor(); await m.waitForTimeout(400);
 await m.screenshot({ path: `${out}/7-phone.png`, fullPage: true });
 console.log("cuts:", (await page.locator(".cuts li").allInnerTexts()).join(" | ").replaceAll("\n", " "), "\nsideways scroll on phone:", await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), "\nproblems:", problems);
 await b.close();

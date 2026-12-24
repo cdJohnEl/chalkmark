@@ -4,6 +4,8 @@
 
 Photograph something you already own, drag a chalk line where you'd cut it, pick a dye, and see the altered garment on yourself next to the garment as it is now. Then save a cut card with the measurements for your tailor.
 
+![Before and after on the same person: the long pale dress on the left, the shortened indigo dress on the right](docs/mirror.png)
+
 ![The cutting table: a dress with chalk lines across the sleeves and hem](docs/table.png)
 
 ## Why
