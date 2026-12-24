@@ -28,6 +28,11 @@ suite("cloth", () => {
     expect(m[150 * W + 128]).toBe(1);
     expect(m[150 * W + 131]).toBe(0);
   });
+  it("keeps a shaded fold that is as dark as the surface but a different hue", () => {
+    const fold = dress();
+    for (let y = 30; y < 40; y++) for (let x = 90; x < 110; x++) fold.data.set([154, 169, 192], (y * W + x) * 4);
+    expect(findGarment(fold)[34 * W + 100]).toBe(1);
+  });
   it("keeps a garment that is a darker shade of the surface", () => {
     const grey = dress();
     for (let i = 0; i < mask.length; i++) if (mask[i]) grey.data.set([70, 70, 70], i * 4);

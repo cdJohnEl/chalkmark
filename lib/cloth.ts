@@ -22,13 +22,16 @@ export function findGarment(img: Raster, tolerance = 34): Mask {
   const near = (x: number, y: number) => {
     const i = (y * w + x) * 4;
     const u = x / w, v = y / h;
-    let d = 0;
+    let d = 0, lo = Infinity, hi = -Infinity;
     for (let c = 0; c < 3; c++) {
       const p = planes[c];
       const e = data[i + c] - (p[0] + p[1] * u + p[2] * v);
       d += e * e;
+      if (e < lo) lo = e;
+      if (e > hi) hi = e;
     }
-    return d < tolerance * tolerance;
+    // The second test is about hue: a shaded fold can match the surface in brightness, not in colour.
+    return d < tolerance * tolerance && hi - lo < 20;
   };
 
   const surface = new Uint8Array(w * h);
@@ -61,7 +64,7 @@ export function findGarment(img: Raster, tolerance = 34): Mask {
   };
   const cloth = clothColour(img, garment);
   if (!shadowy(cloth[0], cloth[1], cloth[2], w / 2, h / 2)) {
-    const reach = Math.round(Math.max(w, h) * 0.02);
+    const reach = Math.round(Math.max(w, h) * 0.045);
     let edge: number[] = [];
     for (let i = 0; i < garment.length; i++) if (!garment[i]) edge.push(i);
     for (let r = 0; r < reach && edge.length; r++) {
