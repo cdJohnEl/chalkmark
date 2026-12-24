@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chalkmark
 
-## Getting Started
+**You can't uncut a dress.** Chalkmark shows you an alteration on your own body before anyone picks up the scissors.
 
-First, run the development server:
+Photograph something you already own, drag a chalk line where you'd cut it, pick a dye, and see the altered garment on yourself next to the garment as it is now. Then save a cut card with the measurements for your tailor.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+![The cutting table: a dress with chalk lines across the sleeves and hem](docs/table.png)
+
+## Why
+
+WRAP found the average UK adult owns 118 pieces of clothing and hasn't worn 26% of them for at least a year. Poor fit is one of the main reasons ([Circular Online, 2022](https://www.circularonline.co.uk/?p=57037)). Many could be rescued with a shorter hem or a dye bath, but a cut is permanent and hard to picture.
+
+## How it uses the Clothsy AI try-on API
+
+The API needs a picture of a garment. The garment here doesn't exist yet, so Chalkmark makes that picture from your chalk lines, and the try-on turns it into an answer about your body.
+
+1. **Find the garment** in your photo (in the browser, no AI): fits the surface colour across the photo to allow for uneven light, then trims the shadow.
+2. **Cut it** along your stroke. Lines that stop short are carried on to the edge. The offcut is measured square to the cut and scaled from the one length you type in.
+3. **Dye it** by multiplying light, so dye only ever darkens. If a dye won't show on your cloth, the app says so.
+4. **Fit it.** Two try-ons run side by side through `clothsy-ai`: the garment now, and after. The title sent with each ("Knee-length short-sleeved indigo dress") is written from your cuts, because Clothsy uses it for placement.
+5. **Compare** with a slider, then save the cut card.
+
+```
+browser: photo → find → cut → dye → JPEG ─┐
+                                          ├→ /api/fit → images.upload ×2 → tryons.create
+browser: your photo (resized) ────────────┘
+browser ← /api/fit/:id (poll) ← tryons.retrieve
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The API key stays on the server. Repeat fittings of the same photo and garment are reused in the browser, so they don't spend a credit. Chalkmark stores no photos itself; Clothsy keeps uploads for up to 35 days.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Node 22 or later.
 
-## Learn More
+```sh
+npm install
+cp .env.example .env.local   # add your Clothsy key
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Without a key you can still chalk, dye and save cut cards. To work on the fitting screens without one, run `node scripts/stand-in.mjs` and set `CLOTHSY_API_KEY=anything` and `CLOTHSY_BASE_URL=http://localhost:4010/api/v1`. The stand-in only pastes the garment over the photo, and the app labels its pictures as stand-ins.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`npm test` checks the cutting, measuring and dyeing.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Limits
 
-## Deploy on Vercel
+- Lay the garment flat on something plain in a different colour, sleeves apart.
+- Measurements come from a photo. Allow a couple of centimetres, and pin before you cut.
+- It shows length, sleeves, neckline and colour. It doesn't predict whether taking in a waist will fit.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Credits
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The sample dress and sample model are AI-generated images; the model is not a real person. Fonts: Schibsted Grotesk and Gaegu (SIL Open Font License).
