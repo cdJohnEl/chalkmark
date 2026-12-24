@@ -17,7 +17,7 @@ WRAP found the average UK adult owns 118 pieces of clothing and hasn't worn 26% 
 The API needs a picture of a garment. The garment here doesn't exist yet, so Chalkmark makes that picture from your chalk lines, and the try-on turns it into an answer about your body.
 
 1. **Find the garment** in your photo (in the browser, no AI): fits the surface colour across the photo to allow for uneven light, then trims the shadow.
-2. **Cut it** along your stroke. Lines that stop short are carried on to the edge. The offcut is measured square to the cut and scaled from the one length you type in.
+2. **Cut it** along your stroke. Lines that stop short are carried on to the edge. The offcut is measured from the chalk line at its widest and scaled from the one length you type in.
 3. **Dye it** by multiplying light, so dye only ever darkens. If a dye won't show on your cloth, the app says so.
 4. **Fit it.** Two try-ons run side by side through `clothsy-ai`: the garment now, and after. The title sent with each ("Knee-length short-sleeved indigo dress") is written from your cuts, because Clothsy uses it for placement.
 5. **Compare** with a slider, then save the cut card.
@@ -49,7 +49,7 @@ Without a key you can still chalk, dye and save cut cards. To work on the fittin
 
 - Lay the garment flat on something plain in a different colour, sleeves apart.
 - Measurements come from a photo. Allow a couple of centimetres, and pin before you cut.
-- It shows length, sleeves, neckline and colour. It doesn't predict whether taking in a waist will fit.
+- Side cuts show in the fitting only when the garment could still be worn. Chalkmark works out how much is left around the hips or chest and warns you when it's too narrow. The try-on would draw it fuller than you cut it.
 
 ## Credits
 

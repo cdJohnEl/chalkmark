@@ -170,7 +170,8 @@ function keepLargest(mask: Mask, w: number, h: number): Mask {
   return out;
 }
 
-export type CutKind = "hem" | "left sleeve" | "right sleeve" | "left leg" | "right leg" | "neckline" | "side";
+export type CutKind = "hem" | "left sleeve" | "right sleeve" | "left leg" | "right leg" | "neckline"
+  | "left shoulder" | "right shoulder" | "left side" | "right side";
 export type GarmentType = "dress" | "top" | "jacket" | "trousers" | "skirt";
 export type Cut = {
   stroke: Point[]; // smoothed, extended to the garment's edges
@@ -193,24 +194,24 @@ export function cutAlong(mask: Mask, w: number, h: number, raw: Point[], type: G
   const removed = new Uint8Array(mask.length);
   let off = 0;
   for (let i = 0; i < mask.length; i++) if (label[i] && label[i] !== keep) { removed[i] = 1; off++; }
-  if (off < total * 0.002) return null;
+  if (off < total * 0.0008) return null;
 
-  const a = stroke[0], b = stroke[stroke.length - 1];
-  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
-  const mid = strokeMid(stroke);
+  // How much comes off: the thickness of the offcut at its deepest, measured from the chalk line itself
+  // (not from a straight line between its ends, which overstates a curved side seam).
+  const line = densify(stroke, 6);
   const dist: number[] = [];
-  let cx = 0, cy = 0;
-  for (let i = 0; i < removed.length; i++) {
+  for (let i = 0; i < removed.length; i += 23) {
     if (!removed[i]) continue;
     const x = i % w, y = (i - x) / w;
-    cx += x; cy += y;
-    if (i % 7 === 0) dist.push(Math.abs((x - mid.x) * nx + (y - mid.y) * ny));
+    let near = Infinity;
+    for (const p of line) near = Math.min(near, (p.x - x) ** 2 + (p.y - y) ** 2);
+    dist.push(Math.sqrt(near));
   }
   dist.sort((p, q) => p - q);
   // 99th percentile rather than the maximum: one stray pixel shouldn't change a tailor's number.
   const depthPx = dist[Math.min(dist.length - 1, Math.floor(dist.length * 0.99))] ?? 0;
-  return { stroke, removed, depthPx, kind: nameCut({ x: cx / off, y: cy / off }, bounds(original, w, h), type) };
+  const onCloth = stroke.filter((p) => mask[Math.round(p.y) * w + Math.round(p.x)] === 1);
+  return { stroke, removed, depthPx, kind: nameCut(removed, onCloth, depthPx, bounds(original, w, h), w, h, type) };
 }
 
 export function applyCut(mask: Mask, cut: Cut): Mask {
@@ -219,19 +220,28 @@ export function applyCut(mask: Mask, cut: Cut): Mask {
   return out;
 }
 
-function nameCut(c: Point, b: Bounds, type: GarmentType): CutKind {
-  const u = (c.x - b.x0) / (b.x1 - b.x0), v = (c.y - b.y0) / (b.y1 - b.y0);
+/** Names a cut by how it was made as well as where the offcut lies. A tailor acts on this word. */
+function nameCut(removed: Mask, line: Point[], depth: number, b: Bounds, w: number, h: number, type: GarmentType): CutKind {
+  const r = bounds(removed, w, h);
+  let sx = 0, sy = 0, n = 0;
+  for (let i = 0; i < removed.length; i += 5) if (removed[i]) { const x = i % w; sx += x; sy += (i - x) / w; n++; }
+  const H = b.y1 - b.y0;
+  const u = (sx / n - b.x0) / (b.x1 - b.x0), v = (sy / n - b.y0) / H;
   // The photo faces us, so the wearer's right is on the left of the picture.
-  if (type === "trousers") {
-    if (v < 0.3) return "side";
-    return u < 0.42 ? "right leg" : u > 0.58 ? "left leg" : "hem";
-  }
+  const hand = u < 0.5 ? "right" : "left";
+
+  const ends = line.length > 1 ? [line[0], line[line.length - 1]] : null;
+  const rise = ends ? Math.abs(ends[1].y - ends[0].y) : 0, run = ends ? Math.abs(ends[1].x - ends[0].x) : 0;
+  // A long, mostly upright line that shaves off a strip is a side seam. A whole sleeve cut off at the
+  // armhole is upright too, but the piece is far deeper than the line is long.
+  if (rise > H * 0.25 && rise > run * 1.5 && depth < rise * 0.6) return `${hand} side`;
+
+  if (type === "trousers") return v < 0.3 ? `${hand} side` : u < 0.42 ? "right leg" : u > 0.58 ? "left leg" : "hem";
   if (type !== "skirt") {
-    if (u < 0.27 && v < 0.75) return "right sleeve";
-    if (u > 0.73 && v < 0.75) return "left sleeve";
-    if (v < 0.22) return "neckline";
+    if (v < 0.22) return u > 0.36 && u < 0.64 ? "neckline" : depth < H * 0.12 && r.y1 < b.y0 + H * 0.3 ? `${hand} shoulder` : `${hand} sleeve`;
+    if (u < 0.27 || u > 0.73) return `${hand} sleeve`;
   }
-  return v > 0.45 ? "hem" : "side";
+  return v > 0.45 ? "hem" : `${hand} side`;
 }
 
 export type Bounds = { x0: number; y0: number; x1: number; y1: number };
@@ -297,12 +307,6 @@ function extend(pts: Point[], mask: Mask, w: number, h: number): Point[] {
   if (inside(pts[0])) out.unshift(run(pts[0], pts[k]));
   if (inside(pts[pts.length - 1])) out.push(run(pts[pts.length - 1], pts[pts.length - 1 - k]));
   return out;
-}
-
-function strokeMid(s: Point[]) {
-  let x = 0, y = 0;
-  for (const p of s) { x += p.x; y += p.y; }
-  return { x: x / s.length, y: y / s.length };
 }
 
 function drawBlock(m: Mask, w: number, h: number, a: Point, b: Point) {
@@ -389,13 +393,41 @@ export function renderGarment(img: Raster, mask: Mask, dye: { rgb: Rgb; strength
   return { data: out, width: w, height: h };
 }
 
-function densify(s: Point[]) {
+function densify(s: Point[], gap = 2) {
   const out: Point[] = [];
   for (let i = 1; i < s.length; i++) {
-    const n = Math.max(1, Math.round(Math.hypot(s[i].x - s[i - 1].x, s[i].y - s[i - 1].y) / 2));
+    const n = Math.max(1, Math.round(Math.hypot(s[i].x - s[i - 1].x, s[i].y - s[i - 1].y) / gap));
     for (let k = 0; k < n; k++) out.push({ x: s[i - 1].x + ((s[i].x - s[i - 1].x) * k) / n, y: s[i - 1].y + ((s[i].y - s[i - 1].y) * k) / n });
   }
   return out;
+}
+
+// Where the widest part of the body sits, in cm below the garment's top edge, and the least that part can be
+// around for most adults to get into it. Generous on purpose: it should only speak up when it's sure.
+const BODY: Partial<Record<GarmentType, { from: number; to: number; least: number; part: string }>> = {
+  dress: { from: 50, to: 78, least: 84, part: "hips" },
+  skirt: { from: 12, to: 32, least: 84, part: "hips" },
+  top: { from: 34, to: 50, least: 74, part: "chest" },
+  jacket: { from: 34, to: 50, least: 78, part: "chest" },
+};
+
+/** How far around the garment is at the hips or chest, reading the flat width twice (front and back). */
+export function roomLeft(mask: Mask, original: Mask, w: number, h: number, perCm: number, type: GarmentType) {
+  const zone = BODY[type];
+  if (!zone) return null;
+  const b = bounds(original, w, h);
+  const mid = Math.round((b.x0 + b.x1) / 2);
+  let least = Infinity;
+  for (let y = Math.round(b.y0 + zone.from * perCm); y <= Math.min(b.y1, b.y0 + zone.to * perCm); y++) {
+    if (!mask[y * w + mid]) continue; // cut off above here, so there is nothing to squeeze into
+    let l = mid, r = mid;
+    while (l > 0 && mask[y * w + l - 1]) l--;
+    while (r < w - 1 && mask[y * w + r + 1]) r++;
+    least = Math.min(least, r - l + 1);
+  }
+  if (least === Infinity) return null;
+  const around = Math.round((least * 2) / perCm);
+  return { around, part: zone.part, tight: around < zone.least };
 }
 
 const NOUN: Record<GarmentType, string> = { dress: "dress", top: "top", jacket: "jacket", trousers: "trousers", skirt: "skirt" };
@@ -410,7 +442,9 @@ export function describe(type: GarmentType, cuts: { kind: CutKind }[], keptLengt
     else if (type === "trousers") words.push(keptLength < 0.55 ? "short" : "cropped");
     else words.push(type === "skirt" ? "shortened" : "cropped");
   }
+  if (has("left shoulder") && has("right shoulder")) words.push("cold-shoulder");
   if (has("left sleeve") && has("right sleeve")) words.push("short-sleeved");
+  if (has("left side") && has("right side")) words.push(type === "dress" || type === "skirt" ? "narrow straight column" : "slim-fit");
   if (dyeName) words.push(dyeName.toLowerCase());
   const text = [...words, NOUN[type]].join(" ");
   return (text[0].toUpperCase() + text.slice(1)).slice(0, 120);

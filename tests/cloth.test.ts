@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from "vitest";
-import { applyCut, bounds, count, cutAlong, describe, dyePixel, dyeWontShow, findGarment, hexToRgb, renderGarment, type Raster } from "../lib/cloth";
+import { applyCut, bounds, count, cutAlong, describe, dyePixel, dyeWontShow, findGarment, hexToRgb, renderGarment, roomLeft, type Raster } from "../lib/cloth";
 
 const W = 200, H = 300;
 // A dress: body x 70-130, y 30-270; sleeves reaching out to x 20 and x 180 at y 40-70. Light falls off left to right.
@@ -50,6 +50,29 @@ suite("cloth", () => {
     const b = bounds(applyCut(mask, cut), W, H);
     expect(b.x1).toBe(179);
     expect(b.y1).toBe(269);
+  });
+  it("calls a long curved cut down the skirt a side, not a sleeve, and measures its real width", () => {
+    // From the user test of 24 December: side panels came out as "Right sleeve" on the cut card.
+    const cut = cutAlong(mask, W, H, [{ x: 66, y: 100 }, { x: 80, y: 150 }, { x: 84, y: 200 }, { x: 82, y: 275 }], "dress", mask)!;
+    expect(cut.kind).toBe("right side");
+    expect(cut.depthPx).toBeGreaterThan(9);
+    expect(cut.depthPx).toBeLessThan(16);
+    const left = cutAlong(mask, W, H, [{ x: 134, y: 100 }, { x: 118, y: 160 }, { x: 118, y: 275 }], "dress", mask)!;
+    expect(left.kind).toBe("left side");
+  });
+  it("tells a shoulder opening from a neckline", () => {
+    expect(cutAlong(mask, W, H, [{ x: 54, y: 36 }, { x: 66, y: 58 }, { x: 82, y: 26 }], "dress", mask)!.kind).toBe("right shoulder");
+    expect(cutAlong(mask, W, H, [{ x: 85, y: 26 }, { x: 100, y: 45 }, { x: 115, y: 26 }], "dress", mask)!.kind).toBe("neckline");
+  });
+  it("warns when side cuts leave less than a body needs", () => {
+    const perCm = 240 / 128; // a 128 cm dress, 60 px (32 cm) wide lying flat
+    const wide = mask.slice();
+    for (let y = 70; y < 270; y++) for (let x = 50; x < 150; x++) wide[y * W + x] = 1;
+    expect(roomLeft(wide, wide, W, H, perCm, "dress")).toEqual({ around: 107, part: "hips", tight: false });
+    expect(roomLeft(mask, mask, W, H, perCm, "dress")).toEqual({ around: 64, part: "hips", tight: true });
+  });
+  it("still calls a sleeve taken off at the armhole a sleeve", () => {
+    expect(cutAlong(mask, W, H, [{ x: 68, y: 36 }, { x: 68, y: 55 }, { x: 68, y: 74 }], "dress", mask)!.kind).toBe("right sleeve");
   });
   it("ignores a stroke that never touches the cloth", () => {
     expect(cutAlong(mask, W, H, [{ x: 5, y: 200 }, { x: 10, y: 220 }, { x: 15, y: 240 }], "dress", mask)).toBeNull();

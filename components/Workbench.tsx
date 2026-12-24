@@ -2,12 +2,12 @@
 /* eslint-disable @next/next/no-img-element -- every picture here is a local blob, which next/image cannot optimise */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  applyCut, bounds, clothColour, count, cutAlong, describe, dyeWontShow, findGarment, hexToRgb, renderGarment,
+  applyCut, bounds, clothColour, count, cutAlong, describe, dyeWontShow, findGarment, hexToRgb, renderGarment, roomLeft,
   type Cut, type GarmentType, type Mask, type Point, type Raster,
 } from "@/lib/cloth";
 import { canvas, drawChalk, loadRaster, toCanvas, toJpeg } from "@/lib/browser";
 import { DYES, type Dye } from "@/lib/dyes";
-import { drawCard, type CardLine } from "@/lib/card";
+import { drawCard } from "@/lib/card";
 import { useFitting, type Fit } from "./useFitting";
 
 const TYPES: GarmentType[] = ["dress", "top", "jacket", "trousers", "skirt"];
@@ -57,6 +57,10 @@ export default function Workbench() {
     return { kept: toCanvas(renderGarment(piece.img, mask, paint, null, cuts)), off: toCanvas(renderGarment(piece.img, off, null, null)) };
   }, [piece, mask, paint, cuts]);
   const faint = useMemo(() => !!(piece && dye && dyeWontShow(clothColour(piece.img, piece.mask), hexToRgb(dye.hex))), [piece, dye]);
+
+  const room = useMemo(() =>
+    piece && mask && perCm && cuts.some((c) => c.kind.includes("side")) ? roomLeft(mask, piece.mask, piece.img.width, piece.img.height, perCm, piece.type) : null, [piece, mask, perCm, cuts]);
+  const tightness = room?.tight ? `Only ${room.around} cm is left around the ${room.part}. Most adults couldn\u2019t get into it.` : undefined;
 
   const title = useMemo(() => {
     if (!piece || !mask || !box) return "";
@@ -111,15 +115,14 @@ export default function Workbench() {
     const { width, height } = piece.img;
     const c = canvas(width, height), g = c.getContext("2d")!;
     paintTable(g, layers, cuts, amount, 1, width / 700);
-    const lines: CardLine[] = cuts.map((x) => {
-      const allow = x.kind === "neckline" ? 1 : x.kind.includes("sleeve") ? 2 : 3;
-      return { heading: `${cap(x.kind)}: take off ${amount(x)}`, detail: `Cut ${allow} cm outside the chalk line and turn that edge under.` };
-    });
-    if (dye) lines.push({ heading: `Dye: ${dye.name.toLowerCase()}`, detail: "Takes on cotton, linen, wool and silk. Polyester needs a different dye. Test a scrap from the offcut first." });
-    const card = await drawCard({
-      title, garment: c, lines, fitted: fits.altered.url,
-      note: "Measured from a photo, so allow a couple of centimetres either way. Pin it and check on the body before cutting.",
-    });
+    const has = (part: string) => cuts.some((x) => x.kind.includes(part));
+    const spare = [(has("hem") || has("leg")) && "3 cm at the hem", has("sleeve") && "2 cm on sleeves", has("side") && "1.5 cm down the sides", (has("neckline") || has("shoulder")) && "1 cm at the neck and shoulders"].filter(Boolean);
+    const notes = [];
+    if (cuts.length) notes.push(`Cut outside the chalk line, not on it, to leave cloth for the seam: ${spare.join(", ")}.`);
+    if (has("side")) notes.push("Sides: cut front and back together, then sew them closed again along the chalk line. The amount is at the widest point.");
+    if (dye) notes.push(`Dye it ${dye.name.toLowerCase()}. Cotton, linen, wool and silk take dye; polyester needs a different kind. Test an offcut first.`);
+    notes.push("Measured from a photo, so allow a couple of centimetres either way. Pin it and check on the body before cutting.");
+    const card = await drawCard({ title, garment: c, cuts: cuts.map((x) => ({ what: cap(x.kind), amount: `${amount(x)} off` })), notes, warning: tightness, fitted: fits.altered.url });
     const a = document.createElement("a");
     a.href = card.toDataURL("image/png");
     a.download = "chalkmark-cut-card.png";
@@ -144,7 +147,7 @@ export default function Workbench() {
             {piece && layers && <Table layers={layers} cuts={cuts} size={piece.img} amount={amount} onStroke={cut} />}
             {!altered && piece && <p className="hint">Drag a line across the dress, like chalk.</p>}
           </>
-        ) : <Mirror now={fits.now} altered={fits.altered} photo={photo?.url} />}
+        ) : <Mirror now={fits.now} altered={fits.altered} photo={photo?.url} tight={!!tightness} />}
       </section>
 
       <aside className="rail">
@@ -171,6 +174,8 @@ export default function Workbench() {
           {cuts.length === 0 ? <p className="quiet">Draw on the garment, or type an amount.</p> : (
             <ul className="cuts">{cuts.map((c, i) => <li key={i}><span>{cap(c.kind)}</span><b>{amount(c)} off</b></li>)}</ul>
           )}
+          {tightness ? <p className="warn">{tightness} Rub out the side cuts and draw them further out.</p>
+            : room && <p className="quiet">Leaves about {room.around} cm around the {room.part}. Check that against your own.</p>}
           <div className="row end">
             <label>Shorten by, cm
               <input inputMode="decimal" value={shorten} disabled={!perCm} onChange={(e) => setShorten(e.target.value.replace(/[^\d.]/g, ""))} onKeyDown={(e) => e.key === "Enter" && shortenBy()} />
@@ -307,7 +312,7 @@ function Table({ layers, cuts, size, amount, onStroke }: { layers: Layers; cuts:
   );
 }
 
-function Mirror({ now, altered, photo }: { now: Fit; altered: Fit; photo?: string }) {
+function Mirror({ now, altered, photo, tight }: { now: Fit; altered: Fit; photo?: string; tight: boolean }) {
   const [split, setSplit] = useState(50);
   const [clock, setClock] = useState(0);
   const running = now.state === "running" || altered.state === "running";
@@ -338,6 +343,7 @@ function Mirror({ now, altered, photo }: { now: Fit; altered: Fit; photo?: strin
       </figure>
       <p className="message">
         {altered.standIn ? "Stand-in picture for development, not a real try-on." : `AI-generated by Clothsy AI in ${altered.seconds} seconds.`}
+        {tight && " Your side cuts are too narrow to wear, so the picture shows it fuller than you drew it."}
         {now.state === "running" && " Still fitting it as it is now, to compare."}
         {now.state === "failed" && " The as-it-is-now picture didn't work, so there's nothing to compare with."}
       </p>
